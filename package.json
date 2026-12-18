@@ -1,0 +1,60 @@
+{
+  "name": "dsh-connect-lingxi",
+  "displayName": "DSH Connect Lingxi",
+  "description": "把 WPS 灵犀（Lingxi）原生 Agent 通道接入 DeepSeek Harness：用本机登录凭据直连云端，转发原生工具调用与推理档位；支持逐模型勾选启用、账号池自动换号、WPS 账号名识别与本机当前登录读取、幂等签到和可持久化设置页。",
+  "version": "0.4.0",
+  "author": "hjf2687",
+  "license": "MIT",
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "lingxi",
+    "wps",
+    "model-provider"
+  ],
+  "type": "module",
+  "engines": {
+    "node": "^22.19.0 || >=24.0.0"
+  },
+  "main": "lib/index.js",
+  "scripts": {
+    "test": "node --test scripts/pool.test.mjs scripts/store.test.mjs scripts/api.test.mjs scripts/agent.test.mjs scripts/shim.test.mjs scripts/local-auth.test.mjs scripts/host.test.mjs scripts/client.test.mjs"
+  },
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "locale",
+    "docs",
+    "icon.svg",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-slots",
+        "@deepseek-ai/dsh-client-ui-locale",
+        "@deepseek-ai/dsh-client-ui-settings"
+      ]
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.2",
+    "@deepseek-ai/dsh-llm": ">=0.2.1-rc.1 <0.4.0-0",
+    "@deepseek-ai/dsh-llm-pi-ai": ">=0.2.1-rc.1 <0.4.0-0",
+    "@deepseek-ai/schemastery": "^3.18.5",
+    "@earendil-works/pi-ai": ">=0.85.0 <0.88.0 || >=1.0.0-0 <2.0.0"
+  }
+}

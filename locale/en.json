@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Lingxi (WPS)",
+    "description": "Connect WPS Lingxi's native agent channel to DeepSeek Harness: native DSH tool calling and reasoning levels, per-model enable/disable checkboxes, an account pool, WPS account-name identification with local sign-in discovery, and idempotent check-in.",
+    "detail": "docs/DETAIL.md"
+  }
+}

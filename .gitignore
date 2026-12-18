@@ -1,0 +1,20 @@
+# Dependencies
+node_modules/
+
+# Local credentials and runtime data
+.lingxi-connect/
+.env
+.env.*
+*.local
+
+# Logs and temporary files
+*.log
+npm-debug.log*
+tmp/
+.tmp/
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

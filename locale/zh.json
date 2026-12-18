@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "灵犀（WPS）",
+    "description": "把 WPS 灵犀原生 Agent 通道接进 DeepSeek Harness：原生支持 DSH 工具调用、推理档位、逐模型勾选启用、账号池、WPS 账号名识别与本机当前登录读取、幂等签到。",
+    "detail": "docs/DETAIL.md"
+  }
+}
