@@ -3,6 +3,9 @@
 # 登录凭据（wps_sid）不写在这里：cordis.patch.yml 常被整段贴到问题反馈里，
 # 而 wps_sid 等于账号登录态。凭据放在插件自己的目录（~/.dsh/.lingxi-connect），
 # 或首次启动时从 ~/.lingxi/auth.json 自动导入。
+#
+# id 同时是设置分区与 /plugins/<id>/… 路由前缀，保持不带 scope；
+# name 必须是 npm 上的完整包名，DSH 才能解析到这个 scoped 包。
 - insert:
     - id: dsh-connect-lingxi
-      name: dsh-connect-lingxi
+      name: '@hjf2687/dsh-connect-lingxi'

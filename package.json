@@ -1,10 +1,14 @@
 {
-  "name": "dsh-connect-lingxi",
+  "name": "@hjf2687/dsh-connect-lingxi",
   "displayName": "DSH Connect Lingxi",
   "description": "把 WPS 灵犀（Lingxi）原生 Agent 通道接入 DeepSeek Harness：用本机登录凭据直连云端，转发原生工具调用与推理档位；支持逐模型勾选启用、账号池自动换号、WPS 账号名识别与本机当前登录读取、幂等签到和可持久化设置页。",
   "version": "0.4.0",
   "author": "hjf2687",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hjf2687/dsh-connect-lingxi.git"
+  },
   "keywords": [
     "dsh-plugin",
     "deepseek-harness",

@@ -186,6 +186,9 @@ function findOne(tree, pred) { return allNodes(tree).find(pred); }
 function buttonByAria(tree, prefix) {
   return allNodes(tree).find((n) => n.type === "button" && String(n.props["aria-label"] || "").startsWith(prefix));
 }
+function addToggle(tree) {
+  return findOne(tree, (n) => n.type === "button" && n.props.id === "lx-add-toggle");
+}
 function switchFor(tree, name) {
   return allNodes(tree).find((n) => n.type === "button" && n.props.role === "switch" && String(n.props["aria-label"] || "").includes(name));
 }
@@ -211,7 +214,7 @@ async function change(input, value, runtime) {
 test("module contract, locale dictionaries, icons, CSS theme tokens, and slot registration", () => {
   const fetchImpl = async () => jsonResponse({});
   const { definition, mod } = loadClient(fetchImpl);
-  assert.equal(definition.id, "dsh-connect-lingxi");
+  assert.equal(definition.id, "@hjf2687/dsh-connect-lingxi");
   assert.equal(Object.prototype.toString.call(mod), "[object Module]");
   assert.equal(mod.name, "dsh-connect-lingxi");
   assert.deepEqual([...mod.inject], ["slots", "locale"]);
@@ -484,7 +487,7 @@ test("settings page renders snapshot, validates/ adds/ toggles/ renames/ moves/ 
   assert.ok(text.includes("~0.12x"));
   assert.ok(text.includes("1214"));
   assert.ok(text.includes("实时目录"));
-  assert.ok(text.includes("已启用 1 / 共 1"));
+  assert.ok(text.includes("1/1 启用"));
   assert.ok(text.includes("自动签到已开启 · 每 6 小时检查一次"));
   assert.ok(text.includes("尚未签到"));
   assert.ok(text.includes("手动添加"));
@@ -496,6 +499,10 @@ test("settings page renders snapshot, validates/ adds/ toggles/ renames/ moves/ 
 
   const statusCall = server.calls.find((c) => c.url.endsWith("/status"));
   assert.equal(statusCall.credentials, "same-origin");
+  assert.equal(addToggle(tree).props["aria-expanded"], "false");
+  assert.equal(oneByClassSafe(tree, "lx-add"), undefined);
+  await click(addToggle(tree), runtime);
+  tree = runtime.tree;
   const addForm = oneByClass(tree, "lx-add");
   assert.equal(addForm.type, "form");
   const sidInput = findOne(tree, (n) => n.type === "input" && n.props.id === "lx-add-sid");
@@ -527,6 +534,10 @@ test("settings page renders snapshot, validates/ adds/ toggles/ renames/ moves/ 
   text = visibleText(tree);
   assert.ok(text.includes("已添加账号「备用」"));
   assert.deepEqual(nodesByClass(tree, "lx-account-name").map(visibleText), ["主账号", "备用"]);
+  assert.equal(oneByClassSafe(tree, "lx-add"), undefined, "successful add collapses the form");
+  assert.equal(runtime.getFocus()?.label, "添加账号", "focus returns to the visible Add account toggle");
+  await click(addToggle(tree), runtime);
+  tree = runtime.tree;
   assert.equal(findOne(tree, (n) => n.props.id === "lx-add-sid").props.value, "");
   assert.equal(findOne(tree, (n) => n.props.id === "lx-add-name").props.value, "");
   assert.ok(!visibleText(tree).includes("V02S-NEW-SECRET"), "secret sid must never be rendered");
@@ -537,8 +548,6 @@ test("settings page renders snapshot, validates/ adds/ toggles/ renames/ moves/ 
   assert.equal(addCall.body.sid, "V02S-NEW-SECRET");
   assert.equal(addCall.credentials, "same-origin");
   assert.equal(server.calls.filter((c) => c.url.endsWith("/key")).length, 1, "key cached");
-  assert.equal(runtime.getFocus()?.label, "lx-add-sid", "after adding, focus returns to the now-enabled SID field");
-
   // toggle disable / enable
   assert.equal(switchFor(tree, "主账号").props["aria-label"], "启用 主账号", "switch name stays stable while checked state changes");
   assert.equal(switchFor(tree, "主账号").props["aria-checked"], "true");
@@ -614,7 +623,7 @@ test("settings page renders snapshot, validates/ adds/ toggles/ renames/ moves/ 
   server.mode.refreshFail = false;
   const refreshCall = server.calls.filter((c) => c.url.endsWith("/refresh")).at(-1);
   assert.equal(refreshCall.headers["x-lingxi-connect-key"], "test-key");
-  assert.equal(runtime.getFocus()?.label, "lx-btn", "refresh button gets focus back after its request");
+  assert.equal(runtime.getFocus()?.label, "lx-btn sm", "refresh button gets focus back after its request");
 
   // claim partial outcome: warn summary + per-account details in today list
   await click(findOne(runtime.tree, (n) => n.type === "button" && visibleText(n).includes("立即签到")), runtime);
@@ -626,7 +635,6 @@ test("settings page renders snapshot, validates/ adds/ toggles/ renames/ moves/ 
   assert.ok(text.includes("签到失败：活动暂不可用"));
   assert.ok(text.includes("上游原因：签到失败：活动暂不可用"));
   assert.ok(text.includes("1 / 2 已完成，1 个失败"));
-  assert.ok(text.includes("有失败"));
   const checks = nodesByClass(tree, "lx-check-row");
   assert.deepEqual(checks.map((n) => n.props["data-state"]), ["ok", "err"], "list follows account order (备用 ok, 新主号 failed)");
   const claimCall = server.calls.filter((c) => c.url.endsWith("/claim")).at(-1);
@@ -755,6 +763,7 @@ test("failed add shows localized account error from HTTP body and keeps the ente
   });
   runtime.mount(runtime.react.createElement(mod.Card, {}));
   await settle(runtime);
+  await click(addToggle(runtime.tree), runtime);
   await change(findOne(runtime.tree, (n) => n.props.id === "lx-add-sid"), "BAD-SID", runtime);
   await oneByClass(runtime.tree, "lx-add").props.onSubmit({ preventDefault() {} });
   await settle(runtime);
@@ -782,7 +791,7 @@ test("a pool with accounts but none enabled is shown as all-paused, not as no ac
   const text = visibleText(runtime.tree);
   assert.ok(text.includes("All accounts paused"));
   assert.ok(!text.includes("Add an account"));
-  assert.ok(text.includes("0 of 1 enabled"));
+  assert.ok(text.includes("0/1 enabled"));
   assert.ok(text.includes("No enabled accounts"));
   runtime.unmount();
 });
@@ -855,7 +864,7 @@ test("model checkboxes toggle/all-select/clear with focus recovery, and local Li
   assert.deepEqual(checks.map((c) => c.props.checked), [true, true]);
   assert.deepEqual(checks.map((c) => c.props["aria-label"]), ["启用模型 DeepSeek V4.1 Flash", "启用模型 Qwen3.8 Flash"]);
   assert.ok(text.includes("已启用 2 / 共 2 个模型"));
-  assert.ok(text.includes("实时目录 · 已启用 2/2"));
+  assert.ok(text.includes("实时目录"));
   assert.equal(allNodes(tree).filter((n) => n.props?.["data-kind"] === "image").length, 1);
   assert.ok(text.includes("支持图片"));
 
@@ -869,7 +878,7 @@ test("model checkboxes toggle/all-select/clear with focus recovery, and local Li
   assert.deepEqual(checks.map((c) => c.props.checked), [true, false]);
   assert.equal(server.doc.models[1].enabled, false);
   assert.ok(text.includes("已启用 1 / 共 2 个模型"));
-  assert.ok(text.includes("实时目录 · 已启用 1/2"));
+  assert.ok(text.includes("实时目录"));
   const offCard = findOne(tree, (n) => hasClass(n, "lx-model") && visibleText(n).includes("Qwen3.8 Flash"));
   assert.equal(offCard.props["data-enabled"], "false");
   assert.equal(offCard.type, "label");
@@ -904,6 +913,7 @@ test("model checkboxes toggle/all-select/clear with focus recovery, and local Li
   assert.deepEqual(server.calls.filter((c) => c.url.endsWith("/models")).at(-1).body, { op: "setAll", enabled: true });
 
   // local import identifies a session by WPS profile name, not raw sid
+  await click(addToggle(runtime.tree), runtime);
   const importBtn = () => findOne(runtime.tree, (n) => n.type === "button" && visibleText(n).includes("读取本机灵犀当前登录"));
   assert.ok(importBtn(), "local Lingxi import button should exist");
   await click(importBtn(), runtime);
@@ -931,5 +941,84 @@ test("model checkboxes toggle/all-select/clear with focus recovery, and local Li
   tree = runtime.tree;
   assert.ok(visibleText(tree).includes("没能读取到本机灵犀登录数据；请确认已登录新版灵犀，或客户端占用导致读取失败。"));
   assert.equal(server.doc.accounts.length, 2);
+  runtime.unmount();
+});
+
+test("account/model tabs keep local state, support keyboard navigation, and search filters only the model view", async () => {
+  const server = createFakeServer(makeDoc());
+  const { mod, runtime } = loadClient(server.fetchImpl);
+  runtime.mount(runtime.react.createElement(mod.Card, {}));
+  await settle(runtime);
+
+  const tab = (id) => findOne(runtime.tree, (n) => n.type === "button" && n.props.id === `lx-tab-${id}`);
+  const panel = (id) => findOne(runtime.tree, (n) => n.props?.id === `lx-panel-${id}`);
+  assert.equal(tab("accounts").props["aria-selected"], "true");
+  assert.equal(tab("accounts").props.tabIndex, 0);
+  assert.equal(tab("models").props.tabIndex, -1);
+  assert.equal(panel("accounts").props.hidden, false);
+  assert.equal(panel("models").props.hidden, true);
+
+  // 非活动面板仅 hidden，不卸载：账号重命名草稿切栏后仍在。
+  await click(buttonByAria(runtime.tree, "重命名 主账号"), runtime);
+  await change(findOne(runtime.tree, (n) => n.type === "input" && n.props["aria-label"] === "备注名"), "未提交草稿", runtime);
+  await click(tab("models"), runtime);
+  assert.equal(panel("accounts").props.hidden, true);
+  assert.equal(panel("models").props.hidden, false);
+  await click(tab("accounts"), runtime);
+  assert.equal(findOne(runtime.tree, (n) => n.type === "input" && n.props["aria-label"] === "备注名").props.value, "未提交草稿");
+
+  // 方向键移动并选中，Home 回到第一项。
+  oneByClass(runtime.tree, "lx-tabs").props.onKeyDown({ key: "ArrowRight", preventDefault() {} });
+  await settle(runtime);
+  assert.equal(tab("models").props["aria-selected"], "true");
+  assert.equal(tab("models").props.tabIndex, 0);
+  assert.equal(panel("models").props.hidden, false);
+
+  const search = () => findOne(runtime.tree, (n) => n.type === "input" && n.props.type === "search");
+  await change(search(), "qwen", runtime);
+  assert.equal(nodesByClass(runtime.tree, "lx-model").length, 1);
+  assert.ok(visibleText(oneByClass(runtime.tree, "lx-model")).includes("Qwen3.8 Flash"));
+  await change(search(), "no-such-model", runtime);
+  assert.equal(nodesByClass(runtime.tree, "lx-model").length, 0);
+  assert.ok(visibleText(runtime.tree).includes("没有匹配的模型"));
+
+  // 即使搜索无结果，全不选仍作用于完整目录，而非空的筛选结果。
+  await click(findOne(runtime.tree, (n) => n.type === "button" && visibleText(n) === "全不选"), runtime);
+  assert.deepEqual(server.doc.models.map((model) => model.enabled), [false, false]);
+  await change(search(), "", runtime);
+  assert.equal(nodesByClass(runtime.tree, "lx-model").length, 2);
+
+  oneByClass(runtime.tree, "lx-tabs").props.onKeyDown({ key: "Home", preventDefault() {} });
+  await settle(runtime);
+  assert.equal(tab("accounts").props["aria-selected"], "true");
+  assert.equal(panel("accounts").props.hidden, false);
+  runtime.unmount();
+});
+
+test("add account panel collapses without losing drafts and restores focus to its toggle", async () => {
+  const server = createFakeServer(makeDoc());
+  const { mod, runtime } = loadClient(server.fetchImpl);
+  runtime.mount(runtime.react.createElement(mod.Card, {}));
+  await settle(runtime);
+
+  assert.equal(addToggle(runtime.tree).props["aria-expanded"], "false");
+  assert.equal(addToggle(runtime.tree).props["aria-controls"], undefined);
+  assert.equal(oneByClassSafe(runtime.tree, "lx-add"), undefined);
+  await click(addToggle(runtime.tree), runtime);
+  assert.equal(addToggle(runtime.tree).props["aria-expanded"], "true");
+  assert.equal(addToggle(runtime.tree).props["aria-controls"], "lx-add-form");
+  assert.equal(oneByClass(runtime.tree, "lx-add").props.id, "lx-add-form");
+  await change(findOne(runtime.tree, (n) => n.props.id === "lx-add-name"), "稍后继续", runtime);
+
+  const form = oneByClass(runtime.tree, "lx-add");
+  const cancel = allNodes(form).find((n) => n.type === "button" && visibleText(n) === "取消");
+  await click(cancel, runtime);
+  await tick();
+  assert.equal(addToggle(runtime.tree).props["aria-expanded"], "false");
+  assert.equal(oneByClassSafe(runtime.tree, "lx-add"), undefined);
+  assert.equal(runtime.getFocus()?.label, "添加账号");
+
+  await click(addToggle(runtime.tree), runtime);
+  assert.equal(findOne(runtime.tree, (n) => n.props.id === "lx-add-name").props.value, "稍后继续");
   runtime.unmount();
 });
