@@ -45,6 +45,21 @@ test("upstreamError prefers quota/rate wording over blanket 403 and maps invalid
   await assert.rejects(() => api.listCatalog("SID"), (e) => e.reasonCode === "NETWORK");
 });
 
+test("getProfile keeps a valid session when the upstream account has no nickname", async () => {
+  // 上游允许昵称空白（实测返回单个空格）：这是「没设显示名」，不是「凭据失效」。
+  globalThis.fetch = async () => jsonResponse({ result: "ok", data: { id: "1446852722", name: " ", corp_id: "0" } });
+  assert.deepEqual(await api.getProfile("SID"), { name: "1446852722", nickname: "", id: "1446852722" });
+
+  globalThis.fetch = async () => jsonResponse({ result: "ok", data: { id: 123, name: "  烈酒  " } });
+  assert.deepEqual(await api.getProfile("SID"), { name: "烈酒", nickname: "烈酒", id: "123" });
+
+  // 昵称和 id 都没有才是真正的上游结构异常，仍然要抛错而不是静默当成有效账号。
+  globalThis.fetch = async () => jsonResponse({ result: "ok", data: { name: " " } });
+  await assert.rejects(() => api.getProfile("SID"), (e) => e.reasonCode === "UPSTREAM_ERROR");
+  globalThis.fetch = async () => jsonResponse({ result: "ok" });
+  await assert.rejects(() => api.getProfile("SID"), (e) => e.reasonCode === "UPSTREAM_ERROR");
+});
+
 test("checkInAccount stops retrying a task that answers already-claimed (no 12-round spin)", async () => {
   let listCalls = 0; let claimCalls = 0;
   globalThis.fetch = async (url, init) => {
