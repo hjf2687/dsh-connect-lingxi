@@ -321,6 +321,16 @@ test("module contract, locale dictionaries, icons, CSS theme tokens, and slot re
   assert.equal(img.props["aria-hidden"], "true");
 });
 
+test("client manifest injects the installed DSH 0.4 locale package", () => {
+  const pkg = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  assert.deepEqual(pkg.dsh.client.inject, [
+    "@deepseek-ai/dsh-client-ui-slots",
+    "@deepseek-ai/dsh-client-locale",
+    "@deepseek-ai/dsh-client-ui-settings",
+  ]);
+  assert.equal(pkg.dsh.client.inject.includes("@deepseek-ai/dsh-client-ui-locale"), false);
+});
+
 const FIXED_NOW = 1797580200000;
 function makeDoc(overrides = {}) {
   const accounts = overrides.accounts ?? [

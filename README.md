@@ -95,7 +95,7 @@ dsh plugin --profile desktop add D:/tools/AI/DSH-plugins/dsh-connect-lingxi
 - `checkin-prefs.json`：自动签到开关与检查间隔，不含 `sid`；设置页开关优先于插件 config。
 - `model-prefs.json`：仅保存被取消勾选的模型 key 数组 `{version:1,disabledModels:[...]}`；不存在
   或为空表示全部启用。删除该文件可恢复默认全选。
-- `sessions.json`：仅旧 WebSocket 通道遗留；原生 Agent 通道不使用它，可保留或忽略。
+- `sessions.json`：原生 Agent 通道的 DSH 对话 → 上游 session 映射，跨重启复用；只存会话元数据，不存登录凭据。旧 WebSocket 记录因缺少原生通道信息不会复用。
 
 账号来源与恢复：
 
@@ -126,12 +126,14 @@ dsh plugin --profile desktop add D:/tools/AI/DSH-plugins/dsh-connect-lingxi
 
 - **仅图片、仅多模态模型**：非图片附件仍不转发；只有上游目录声明 `support_multimodal` 的模型
   接收 `image_url`。图片格式已接通离线链路，实际上游识图效果仍需真实模型复核。
-- **旧 `sessions.json` 会话不再复用**：原生通道每轮发送完整对话与工具历史；同一账号、模型与
-  DSH 对话复用上游 session，但每次 completion 都创建独立 run。并发请求共享建 session 过程，
-  `client_request_id` 保持唯一；session 失效时重建一次，`409 ResourceConflict` 不换 run 或换账号重复提交。
+- **会话复用与清理**：原生通道每轮发送完整对话与工具历史；同一账号、模型与 DSH 对话的上游
+  session 会持久化复用，不再因满 1 小时或 DSH 重启而强制新建。每次 completion 仍创建独立 run；
+  确认尚未创建 run，或上游明确拒绝请求时，会删除这次新建的空 session；网络中断等结果不明的情况
+  保守保留，已有成功记录的 session 也不清理。首次成功响应后把会话标记为 `DSH · …`，session
+  失效时才重建一次；`409 ResourceConflict` 不换 run 或换账号重复提交。
 - 上游是 WPS 灵犀的非公开接口，路径或字段可能随客户端版本变化；协议参考社区协议文档，
   本插件为独立实现。若上游调整，可能需要更新 `lib/agent.js` 与 `lib/api.js`。
-- 签到是唯一的上游写操作；本机还会写账号库、签到状态与模型启用偏好。「已签到」由上游返回与本地状态共同判断。
+- 上游写操作包括签到、创建/重命名/删除 session 和创建 run；本机还会写账号库、会话映射、签到状态与模型启用偏好。「已签到」由上游返回与本地状态共同判断。
 - **读取本机灵犀登录的限制**：仅 Windows、仅新版 Chromium OSCrypt v10/v11；客户端运行中会
   锁定部分 cookie 数据库，这些分区会被跳过并在结果中记录原因（实测本机仍能从可读分区找到
   当前两个有效登录态）。若以后客户端改变存储/加密格式，需要更新 `lib/local-auth.js`。

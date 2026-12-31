@@ -90,6 +90,15 @@ function makeCaller(routes) {
   };
 }
 
+test("manifest declares the DSH 0.4.0-rc.1 compatibility floor", () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(pluginRoot, "package.json"), "utf8"));
+  assert.equal(pkg.version, "0.4.1");
+  assert.equal(pkg.engines.node, "^22.19.0 || >=24.0.0");
+  assert.equal(pkg.engines.dsh, "^0.4.0-rc.1");
+  assert.equal(pkg.peerDependencies["@deepseek-ai/dsh-llm"], "^0.4.0-rc.1");
+  assert.equal(pkg.peerDependencies["@deepseek-ai/dsh-llm-pi-ai"], "^0.4.0-rc.1");
+});
+
 test("host apply mounts routes, adds/renames/reorders/toggles/removes accounts, refreshes and claims", async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "lingxi-host-test-"));
   const mockDir = path.join(root, "mocks");
@@ -236,8 +245,21 @@ test("host apply mounts routes, adds/renames/reorders/toggles/removes accounts, 
   assert.equal(piModel.compat.maxTokensField, "max_tokens");
   assert.deepEqual(piModel.input, ["text", "image"]);
   assert.equal(profile.maxRequestImageBytes, 20 * 1024 * 1024);
+  assert.equal(profile.maxRequestImages, 8);
+  assert.equal(profile.imageOffloadCountQuantum, 4);
+  assert.equal(profile.requestImagePixelBudget, 4 * 1024 * 1024);
+  assert.equal(profile.requestImageMaxBytes, 1024 * 1024);
+  assert.equal(profile.maxImageBytes, 1024 * 1024);
   assert.equal(profile.requestImageBudgetCount, 8);
   assert.equal(typeof registeredAdapter.opts.resolveAttachments, "function");
+  const auth = registeredAdapter.opts.auth;
+  assert.deepEqual(Object.keys(auth).sort(), ["authContext", "credentials"]);
+  assert.equal(await auth.credentials.read("lingxi"), undefined);
+  assert.deepEqual(await auth.credentials.list(), []);
+  await assert.rejects(() => auth.credentials.modify("lingxi", async () => undefined), /credential lifecycle/);
+  assert.equal(await auth.credentials.delete("lingxi"), undefined);
+  assert.equal(await auth.authContext.env("PATH"), undefined, "ambient env must stay inert");
+  assert.equal(await auth.authContext.fileExists(path.join(pluginRoot, "package.json")), false, "filesystem probes must stay inert");
   const piModel2 = profile.piProvider.getModels()[1];
   assert.equal(piModel2.reasoning, false);
   assert.deepEqual(piModel2.input, ["text"]);

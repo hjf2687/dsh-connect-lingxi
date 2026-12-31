@@ -48,8 +48,11 @@ DSH PiAiAdapter(pi-ai)
    `GLM-5.4`、`kimi-k3`、`minimax_m4` 等，以实时目录为准）。
 2. 首次启动若没有 `accounts.json`，会从 `~/.lingxi/auth.json` 导入一条本机凭据；
    也可用环境变量 `LINGXI_WPS_SID`，或在 **设置 → 灵犀（WPS）** 添加/管理账号。
-3. 原生通道每轮发送完整 messages/tools 历史；同一账号、模型与 DSH 对话复用上游 session，
-   每次 completion 创建独立 run。并发建 session 共享 Promise，session 失效安全重建一次；
+3. 原生通道每轮发送完整 messages/tools 历史；同一账号、模型与 DSH 对话的上游 session
+   持久化复用，不再按 1 小时 TTL 或 DSH 重启强制重建。每次 completion 创建独立 run；
+   确认尚未创建 run 或上游明确拒绝时删除空 session；网络中断等结果不明的情况保守保留，
+   已有成功记录的 session 也不删除。首次成功响应后以 `DSH · …` 标记会话标题。
+   并发建 session 共享 Promise，session 失效安全重建一次；
    `409 ResourceConflict` 不通过换 run 或换账号重复提交。
 4. 设置页支持：查看概览与状态、启停/重命名/排序/删除账号、添加并验证凭据、**读取本机
    灵犀当前登录**、刷新模型目录、逐模型勾选启用/停用（全选/全不选）、立即签到、查看今日
@@ -78,7 +81,7 @@ DSH PiAiAdapter(pi-ai)
   `accounts.json` 不存在才自动导入，显式空数组 `[]` 不会被重新填充。
 - `<DSH_HOME>/.lingxi-connect/state.json`：`lastCheckIn` 与按账号的 `checkins`，不含 `sid`。
 - `<DSH_HOME>/.lingxi-connect/checkin-prefs.json`：自动签到开关与检查间隔，不含 `sid`。
-- `sessions.json` 为旧 WebSocket 通道遗留，原生通道不使用。
+- `sessions.json` 保存原生 Agent 会话映射与元数据，供 DSH 重启后继续复用；不保存登录凭据。
 - `model-prefs.json` 保存 `{version:1,disabledModels:string[]}`。
 - config：`enabled`(true)、`autoCheckIn`(true)、`checkInIntervalHours`(6，1–24)、
   `catalogRefreshSeconds`(600，≥60)。

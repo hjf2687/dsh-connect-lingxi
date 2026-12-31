@@ -1,9 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
-  <rect width="128" height="128" rx="28" fill="#f4f7fb"/>
-  <circle cx="64" cy="64" r="40" fill="none" stroke="#1f7ae0" stroke-width="7"/>
-  <path d="M44 60c0-11 9-20 20-20s20 9 20 20" fill="none" stroke="#1f7ae0" stroke-width="7" stroke-linecap="round"/>
-  <circle cx="54" cy="62" r="4.5" fill="#1f7ae0"/>
-  <circle cx="74" cy="62" r="4.5" fill="#1f7ae0"/>
-  <path d="M50 78c4 5 10 8 14 8s10-3 14-8" fill="none" stroke="#1f7ae0" stroke-width="6" stroke-linecap="round"/>
-  <path d="M98 30l3 8 8 3-8 3-3 8-3-8-8-3 8-3z" fill="#f59e0b"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" fill="none">
+  <defs>
+    <linearGradient id="lx-ring" x1="5" y1="8" x2="30" y2="30" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#3B57E8"/>
+      <stop offset="1" stop-color="#0C8FD9"/>
+    </linearGradient>
+    <linearGradient id="lx-spark" x1="25" y1="4" x2="31" y2="11" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFC24D"/>
+      <stop offset="1" stop-color="#F79A2B"/>
+    </linearGradient>
+    <mask id="lx-cut-top" maskUnits="userSpaceOnUse" x="0" y="0" width="36" height="36">
+      <rect width="36" height="36" fill="#fff"/>
+      <path d="M14.48 11.54A7.5 7.5 0 0 1 18.91 14.75" fill="none" stroke="#000" stroke-width="5.4"/>
+    </mask>
+    <mask id="lx-cut-bottom" maskUnits="userSpaceOnUse" x="0" y="0" width="36" height="36">
+      <rect width="36" height="36" fill="#fff"/>
+      <path d="M19.52 26.06A7.5 7.5 0 0 1 15.09 22.85" fill="none" stroke="#000" stroke-width="5.4"/>
+    </mask>
+  </defs>
+  <circle cx="21.4" cy="18.8" r="7.5" stroke="url(#lx-ring)" stroke-width="3.1" mask="url(#lx-cut-top)"/>
+  <circle cx="12.6" cy="18.8" r="7.5" stroke="url(#lx-ring)" stroke-width="3.1" mask="url(#lx-cut-bottom)"/>
+  <path d="M28.3 3.4Q28.3 7 31.6 7Q28.3 7 28.3 10.6Q28.3 7 25 7Q28.3 7 28.3 3.4Z" fill="url(#lx-spark)"/>
 </svg>

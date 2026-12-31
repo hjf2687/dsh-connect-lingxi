@@ -82,6 +82,23 @@ test("sessions load legacy strings and flush modern records immediately", () => 
   assert.deepEqual(store.loadSessions()["acc|model|h:1"], { id: "s-new", createdAt: 123 });
 });
 
+test("native session store roundtrips base/readiness and deletes only the matching record", () => {
+  const sessions = store.createSessionStore();
+  sessions.set("acc|m|h:1", { id: "s1", base: "https://lingxi.wps.cn", createdAt: 1, lastUsedAt: 2, ready: true, title: "DSH · hi" });
+  assert.equal(sessions.get("acc|m|h:1").ready, true);
+  sessions.delete("acc|m|h:1", "different");
+  assert.equal(sessions.get("acc|m|h:1").id, "s1");
+  sessions.delete("acc|m|h:1", "s1");
+  assert.equal(sessions.get("acc|m|h:1"), undefined);
+  store.flushSessions();
+  assert.equal(store.loadSessions()["acc|m|h:1"], undefined);
+
+  sessions.set("acc|m|h:2", { id: "s2", base: "https://lingxi.kdocs.cn", createdAt: 3, lastUsedAt: 4, ready: true, title: "DSH · persisted" });
+  store.flushSessions();
+  const reloaded = store.createSessionStore();
+  assert.deepEqual(reloaded.get("acc|m|h:2"), { id: "s2", base: "https://lingxi.kdocs.cn", createdAt: 3, lastUsedAt: 4, ready: true, title: "DSH · persisted" });
+});
+
 test("state roundtrip keeps lastCheckIn and per-account checkins", () => {
   const state = {
     lastCheckIn: { at: 111, trigger: "manual", date: "2026-12-18", results: [{ id: "a", ok: true, message: "领取 1 项" }] },

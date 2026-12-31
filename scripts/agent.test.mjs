@@ -142,6 +142,16 @@ function sseResponse() {
   return new Response('data: {"choices":[{"text":"ok","finish_reason":"stop"}]}\n', { status: 200, headers: { "content-type": "text/event-stream" } });
 }
 
+function memorySessionStore() {
+  const map = new Map();
+  return {
+    get: (key) => map.get(key),
+    set: (key, value) => map.set(key, { ...value }),
+    delete: (key, id) => { if (!id || map.get(key)?.id === id) map.delete(key); },
+    map,
+  };
+}
+
 test("AgentClient does the 3-step handshake, reuses session, and creates a fresh run per request", async () => {
   const calls = [];
   const fakeFetch = async (url, init) => {
@@ -163,14 +173,18 @@ test("AgentClient does the 3-step handshake, reuses session, and creates a fresh
   };
   const res1 = await client.openChat({ account, model: "m1", convKey: "conv-1", body });
   assert.equal(res1.status, 200);
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 4);
   assert.match(calls[0].url, /^https:\/\/lingxi\.wps\.cn\/api\/aioffice\/v1\/cowork\/sessions$/);
   assert.match(calls[0].headers.Cookie, /^wps_sid=SID-RAW; x-kso-app-name=win-lingxi-desktop/);
   assert.match(calls[0].headers.Cookie, new RegExp(`x-kso-device-id=${deviceId()}`));
   assert.equal(calls[0].body.agent_version, 2);
-  assert.equal(calls[1].body.model_id, "m1");
-  assert.equal(calls[1].body.agent_input.current_mode, "agent");
-  const chat = calls[2];
+  const renameCall = calls.find((call) => call.url.endsWith("/sessions/sess-1/rename"));
+  const runCall = calls.find((call) => call.url.endsWith("/credits/runs"));
+  assert.ok(renameCall);
+  assert.equal(renameCall.body.title, "DSH · hi");
+  assert.equal(runCall.body.model_id, "m1");
+  assert.equal(runCall.body.agent_input.current_mode, "agent");
+  const chat = calls.find((call) => call.url.endsWith("/agent-runtime/chat/completions"));
   assert.equal(chat.headers["X-Client-Type"], "lingxi_claw");
   assert.equal(chat.headers["X-Cc-Agent-Type"], "lingxi_claw");
   assert.equal(chat.headers["X-Cc-Session-ID"], "sess-1");
@@ -189,6 +203,78 @@ test("AgentClient does the 3-step handshake, reuses session, and creates a fresh
   assert.equal(calls[before].body.session_id, "sess-1");
   assert.equal(calls[calls.length - 1].headers["X-Cc-Session-ID"], "sess-1");
   assert.notEqual(calls[calls.length - 1].headers["X-Cc-Run-ID"], "run-2");
+});
+
+test("AgentClient persists and reuses a native session across process restarts without TTL rebuilds", async () => {
+  let sessionCount = 0;
+  let now = 1000;
+  const sessionStore = memorySessionStore();
+  const fakeFetch = async (url) => {
+    const p = new URL(url).pathname;
+    if (p.endsWith("/cowork/sessions")) { sessionCount += 1; return Response.json({ data: { session_id: "sess-persistent" } }); }
+    if (p.endsWith("/credits/runs")) return Response.json({ data: { run_id: "run-" + now } });
+    if (p.endsWith("/rename")) return Response.json({ result: "ok" });
+    return sseResponse();
+  };
+  const request = { account: { id: "acc1", sid: "SID" }, model: "m1", convKey: "conv-1", body: { messages: [{ role: "user", content: "hi" }] } };
+  await new AgentClient({ fetchImpl: fakeFetch, now: () => now, sessionStore }).openChat(request);
+  now += 7 * 24 * 3600_000;
+  await new AgentClient({ fetchImpl: fakeFetch, now: () => now, sessionStore }).openChat(request);
+  assert.equal(sessionCount, 1);
+  assert.equal(sessionStore.get("acc1|m1|conv-1").ready, true);
+});
+
+test("AgentClient deletes a newly created session when its first run fails", async () => {
+  const deleted = [];
+  const sessionStore = memorySessionStore();
+  const fakeFetch = async (url, init = {}) => {
+    const p = new URL(url).pathname;
+    if (p.endsWith("/cowork/sessions")) return Response.json({ data: { session_id: "sess-empty" } });
+    if (p.endsWith("/credits/runs")) return Response.json({ message: "server error" }, { status: 500 });
+    if (init.method === "DELETE") { deleted.push(p); return Response.json({ result: "ok" }); }
+    return Response.json({}, { status: 404 });
+  };
+  const client = new AgentClient({ fetchImpl: fakeFetch, sessionStore });
+  await assert.rejects(() => client.openChat({ account: { id: "a", sid: "s" }, model: "m", convKey: "c", body: { messages: [{ role: "user", content: "hi" }] } }));
+  assert.deepEqual(deleted, ["/api/aioffice/v1/sessions/sess-empty"]);
+  assert.equal(sessionStore.get("a|m|c"), undefined);
+});
+
+test("AgentClient keeps an already successful session when a later request fails", async () => {
+  let runCount = 0;
+  const deleted = [];
+  const sessionStore = memorySessionStore();
+  const fakeFetch = async (url, init = {}) => {
+    const p = new URL(url).pathname;
+    if (p.endsWith("/cowork/sessions")) return Response.json({ data: { session_id: "sess-used" } });
+    if (p.endsWith("/credits/runs")) { runCount += 1; return runCount === 1 ? Response.json({ data: { run_id: "r1" } }) : Response.json({ message: "server error" }, { status: 500 }); }
+    if (p.endsWith("/rename")) return Response.json({ result: "ok" });
+    if (init.method === "DELETE") { deleted.push(p); return Response.json({ result: "ok" }); }
+    return sseResponse();
+  };
+  const client = new AgentClient({ fetchImpl: fakeFetch, sessionStore });
+  const request = { account: { id: "a", sid: "s" }, model: "m", convKey: "c", body: { messages: [{ role: "user", content: "hi" }] } };
+  await client.openChat(request);
+  await assert.rejects(() => client.openChat(request));
+  assert.deepEqual(deleted, []);
+  assert.equal(sessionStore.get("a|m|c").id, "sess-used");
+});
+
+test("AgentClient preserves a session when the connection drops after run creation", async () => {
+  const deleted = [];
+  const sessionStore = memorySessionStore();
+  const fakeFetch = async (url, init = {}) => {
+    const p = new URL(url).pathname;
+    if (p.endsWith("/cowork/sessions")) return Response.json({ data: { session_id: "sess-unknown" } });
+    if (p.endsWith("/credits/runs")) return Response.json({ data: { run_id: "r1" } });
+    if (init.method === "DELETE") { deleted.push(p); return Response.json({ result: "ok" }); }
+    if (p.endsWith("/agent-runtime/chat/completions")) throw new TypeError("fetch failed");
+    return Response.json({}, { status: 404 });
+  };
+  const client = new AgentClient({ fetchImpl: fakeFetch, sessionStore });
+  await assert.rejects(() => client.openChat({ account: { id: "a", sid: "s" }, model: "m", convKey: "c", body: { messages: [{ role: "user", content: "hi" }] } }));
+  assert.deepEqual(deleted, []);
+  assert.equal(sessionStore.get("a|m|c").id, "sess-unknown");
 });
 
 test("AgentClient surfaces HTTP 409 ResourceConflict without reusing or retrying a run", async () => {
@@ -342,7 +428,7 @@ test("AgentClient falls back to lingxi.kdocs.cn when first host is unreachable",
   const res = await client.openChat({ account: { id: "a", sid: "s" }, model: "m", convKey: "c", body: { messages: [{ role: "user", content: "hi" }] } });
   assert.equal(res.status, 200);
   assert.ok(calls.some((u) => u.startsWith("https://lingxi.kdocs.cn/api/aioffice/v1/cowork/sessions")));
-  assert.ok(calls[calls.length - 1].startsWith("https://lingxi.kdocs.cn/api/public/v1/agent-runtime/chat/completions"));
+  assert.ok(calls.some((u) => u.startsWith("https://lingxi.kdocs.cn/api/public/v1/agent-runtime/chat/completions")));
 });
 
 test("AgentClient surfaces auth failures without trying another host", async () => {
